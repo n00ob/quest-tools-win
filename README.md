@@ -1,96 +1,137 @@
 # Quest Tools
 
-A tiny Meta Quest app (about 13 KB) that opens Android **Developer options** at **Wireless debugging**, straight from the headset Library.
+A tiny Android utility for Meta Quest that opens Android Developer Options, highlighting the **Wireless debugging** setting.
 
-Quest's own Settings app has no Wireless debugging page. The stock Android Settings app is still on the headset, but Quest doesn't link to it. This app opens it for you: no PC, no ADB commands, no permissions.
+## Features
 
-Tested on Quest 3, build `UP1A.231005.007.A1`.
-
-## Why
-
-Wireless ADB pairing needs the Android "Pair device with pairing code" dialog. On Horizon OS:
-
-- `adb shell am start -n com.android.settings/.Settings` fails: the activity isn't exported.
-- `android.settings.APPLICATION_DEVELOPMENT_SETTINGS` without a package opens the Quest Settings panel instead.
-- From v83, intents that open the pairing screen directly are blocked.
-
-`Settings$DevelopmentSettingsDashboardActivity` is still exported, and two intents reach it.
-
-## How it works
-
-`OpenWirelessDebugging` has no window. On launch it tries these in order, then closes:
-
-1. `android.settings.APPLICATION_DEVELOPMENT_SETTINGS` pinned to `com.android.settings`, with `:settings:show_fragment_args` = `{ :settings:fragment_args_key: "toggle_adb_wireless" }`. This opens Developer options and highlights the Wireless debugging entry.
-2. Fallback: `android.service.quicksettings.action.QS_TILE_PREFERENCES` pinned to `com.android.settings`, with `EXTRA_COMPONENT_NAME` = `com.android.settings/.development.qstile.DevelopmentTiles$WirelessDebugging`. This is the long-press action of the Wireless debugging Quick Settings tile.
-
-The app starts an intent only if it resolves to an exported `com.android.settings` activity that isn't `DevelopmentSettingsDisabledActivity`. If neither intent works, you see a short message.
-
-You still tap **Wireless debugging** and **Pair device with pairing code** yourself.
+- Opens Android Developer Options.
+- Attempts to navigate directly to Wireless debugging.
+- Falls back to the Wireless debugging Quick Settings tile preferences.
+- Closes itself after launching Settings.
+- Displays an error if Developer Options cannot be accessed.
 
 ## Requirements
 
-- Developer Mode on for the headset (Meta Horizon phone app > Devices > Headset settings > Developer Mode).
-- One-time install of the APK: USB `adb`, SideQuest, or any APK installer.
+- Windows 10/11
+- JDK 17
+- Android SDK Platform 34
+- Android SDK Build-Tools 35.0.0
+- A Meta Quest headset with Developer Mode enabled
 
-## Build
+## Project Structure
 
-No Gradle, no Android Studio. You need:
-
-- JDK 17 or newer
-- Android SDK command-line tools with `build-tools;35.0.0` and `platforms;android-34`
-
-On macOS:
-
-```bash
-brew install --cask android-commandlinetools
+```text
+quest-tools/
+├── src/
+│   └── local/
+│       └── questtools/
+│           └── OpenWirelessDebugging.java
+├── .gitignore
+├── AndroidManifest.xml
+├── build.ps1
+├── debug.keystore
+├── quest-tools.apk
+└── README.md
 ```
 
-```bash
-sdkmanager --sdk_root=/opt/homebrew/share/android-commandlinetools --install 'build-tools;35.0.0' 'platforms;android-34'
+## Configuration
+
+The build script uses the following SDK location by default:
+
+```text
+%LOCALAPPDATA%\Android\Sdk
 ```
 
-Then:
+If your Android SDK is installed elsewhere, set `ANDROID_HOME` before building:
 
-```bash
-./build.sh
+```powershell
+$env:ANDROID_HOME = "C:\Program Files (x86)\Android\android-sdk"
 ```
 
-Set `ANDROID_HOME` if your SDK is somewhere else. Output is `quest-tools.apk`.
+Required SDK components:
 
-The first build creates `debug.keystore`, a local signing key with the Android debug-key password `android`. It's git-ignored. Keep the same file to install updates over an existing copy, because Android rejects updates signed with a different key.
+```text
+build-tools/
+└── 35.0.0/
 
-## Install
-
-```bash
-adb install -r quest-tools.apk
+platforms/
+└── android-34/
+    └── android.jar
 ```
 
-On the headset: **Library** > filter > **Unknown Sources** > **Wireless debugging**.
+Make sure `javac`, `jar`, and `keytool` are available through your PATH.
 
-## Command-line equivalent
+## Building
 
-Same as fallback intent 2, run from a PC:
+Open PowerShell in the project directory.
 
-```bash
-adb shell "am start -a android.service.quicksettings.action.QS_TILE_PREFERENCES -p com.android.settings -f 0x54000000 --ecn android.intent.extra.COMPONENT_NAME 'com.android.settings/com.android.settings.development.qstile.DevelopmentTiles\$WirelessDebugging'"
+Run:
+
+```powershell
+.\build.ps1
 ```
 
-## Adding tools
+The build script performs these steps:
 
-1. Add an activity under `src/local/questtools/`.
-2. Add an `<activity>` entry in `AndroidManifest.xml`.
-3. Run `./build.sh`.
+1. Links the Android manifest using AAPT2.
+2. Compiles Java source files.
+3. Converts compiled classes into DEX.
+4. Packages the DEX file into an APK.
+5. Aligns the APK.
+6. Signs and verifies the APK.
 
-Not yet checked: whether the Quest Library shows a second `LAUNCHER` activity as its own entry. If it doesn't, make a small menu activity the launcher.
+A successful build produces:
 
-## Project layout
-
+```text
+quest-tools.apk
 ```
-AndroidManifest.xml                          package, activity, <queries> for com.android.settings
-src/local/questtools/OpenWirelessDebugging.java   the whole app
-build.sh                                     aapt2 -> javac -> d8 -> zipalign -> apksigner
+
+## Installing
+
+Connect your Meta Quest headset with ADB enabled.
+
+Install the APK:
+
+```powershell
+adb install -r .\quest-tools.apk
 ```
 
-## Disclaimer
+Launch it from your headset's app library.
 
-Unofficial. Not affiliated with Meta. Meta can change or block these intents in a future Horizon OS update.
+## Signing
+
+The project uses a local `debug.keystore`.
+
+**Keep this file if you intend to update an existing installation.**
+
+Deleting or replacing the keystore changes the signing identity. Android will not accept an update signed with a different certificate unless the existing app is uninstalled first.
+
+The keystore is for local development and testing, not production release signing.
+
+## Troubleshooting
+
+### Developer Options cannot be opened
+
+Make sure Developer Mode is enabled on your Quest headset.
+
+### Android SDK files are missing
+
+Check that Android SDK Platform 34 and Build-Tools 35.0.0 are installed and that `ANDROID_HOME` points to the correct SDK directory.
+
+### JDK not found
+
+Install JDK 17 and make sure `javac`, `jar`, and `keytool` are available in PATH.
+
+### APK installation fails
+
+Check that ADB detects your headset:
+
+```powershell
+adb devices
+```
+
+If an older version was signed with a different certificate, uninstall it before installing the new build.
+
+## License
+
+See the repository's license information, if applicable.

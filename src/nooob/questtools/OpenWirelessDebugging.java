@@ -1,10 +1,11 @@
-package local.questtools;
+package com.nooob.questtools;
 
 import android.app.Activity;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ResolveInfo;
+import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.widget.Toast;
@@ -18,19 +19,24 @@ public class OpenWirelessDebugging extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        if (!start(highlightIntent()) && !start(tileIntent())) {
+        // Tapping Build number sets this flag; without it, Developer options can't be used.
+        boolean enabled = Settings.Global.getInt(getContentResolver(),
+                Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) != 0;
+        if (!enabled || (!start(highlightIntent()) && !start(tileIntent()))) {
             openSystemSettings();
         }
         finish();
     }
 
-    // Fallback for when Developer Mode is off: the main system settings screen.
+    // Fallback: App info for Android Settings. Its Open button leads to the hidden Android menu.
     private void openSystemSettings() {
-        String message = "Developer options not reachable. Turn on Developer Mode first.";
+        Intent info = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", SETTINGS, null)).addFlags(FLAGS);
+        String message = "Tap Open, then About headset, then Build number 7 times.";
         try {
-            startActivity(new Intent(Settings.ACTION_SETTINGS).addFlags(FLAGS));
+            startActivity(info);
         } catch (RuntimeException e) {
-            message = "Couldn't open system settings. Turn on Developer Mode first.";
+            message = "Couldn't open App info for Android Settings.";
         }
         Toast.makeText(this, message, Toast.LENGTH_LONG).show();
     }
